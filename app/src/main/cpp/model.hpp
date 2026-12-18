@@ -601,15 +601,16 @@ inline std::set<std::string> materialsNeeded(const ModelFile& m,const Assignment
 // converter. The two vertex streams follow the captured Unity Vulkan layouts, not the imported DX bindings.
 struct VulkanSkinPayload {
  unsigned pcMatrixView=0;
- uint32_t vertices=0,indexBytes=2,requiredBones=0;Bytes rest,weights,attributes,indices;std::vector<Submesh> slots{Submesh{},Submesh{}};
+ uint32_t vertices=0,indexBytes=2,requiredBones=0;Bytes rest,weights,attributes,uv3,indices;std::vector<Submesh> slots{Submesh{},Submesh{}};
 };
 inline void packVulkanVertices(const PartGeometry& part,VulkanSkinPayload& out,size_t offset,const std::vector<int>& mapping){
  const auto& g=part.geo;const auto n=g.n;
- const Bytes *color=nullptr,*tangent=nullptr,*uv2=nullptr;
- for(const auto& c:part.channels){if(c.first==".colors")color=&c.second;if(c.first==".tangents")tangent=&c.second;if(c.first==".uv2")uv2=&c.second;}
- require(color&&tangent&&color->size()==size_t(n)*4&&tangent->size()==size_t(n)*16&&(!uv2||uv2->size()==size_t(n)*8)&&
+ const Bytes *color=nullptr,*tangent=nullptr,*uv2=nullptr,*uv3=nullptr;
+ for(const auto& c:part.channels){if(c.first==".colors")color=&c.second;if(c.first==".tangents")tangent=&c.second;if(c.first==".uv2")uv2=&c.second;if(c.first==".uv3")uv3=&c.second;}
+ require(color&&tangent&&color->size()==size_t(n)*4&&tangent->size()==size_t(n)*16&&(!uv2||uv2->size()==size_t(n)*8)&&(!uv3||uv3->size()==size_t(n)*8)&&
   g.positions.size()==size_t(n)*12&&g.normals.size()==size_t(n)*12&&g.uvs.size()==size_t(n)*8&&part.weights.size()==size_t(n)*32,
   "Vulkan：缺少原着色器需要的顶点通道");
+ if(uv3&&out.uv3.empty()){out.uv3.resize(size_t(out.vertices)*8);}
 
  if(part.pcMatrixView){
   require(mapping.empty()&&(!out.pcMatrixView||out.pcMatrixView==part.pcMatrixView),"PC 矩阵视图不能与其他骨骼映射合并");
@@ -620,6 +621,7 @@ inline void packVulkanVertices(const PartGeometry& part,VulkanSkinPayload& out,s
  for(size_t i=0;i<n;i++){
   auto* p=out.rest.data()+40*(offset+i);std::memcpy(p,g.pos()+12*i,12);std::memcpy(p+12,g.norm()+12*i,12);std::memcpy(p+24,tangent->data()+16*i,16);
   auto* a=out.attributes.data()+20*(offset+i);std::memcpy(a,color->data()+4*i,4);std::memcpy(a+4,g.uv()+8*i,8);if(uv2)std::memcpy(a+12,uv2->data()+8*i,8);
+  if(uv3)std::memcpy(out.uv3.data()+8*(offset+i),uv3->data()+8*i,8);
   auto* w=out.weights.data()+32*(offset+i);
   for(size_t k=0;k<4;k++){
    const auto joint=u32(w+16+4*k);
