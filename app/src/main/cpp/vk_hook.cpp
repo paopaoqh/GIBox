@@ -2544,8 +2544,13 @@ bool prepareSkinBuffers(VkDevice d,TintDevice& dev){
 }
 ms::Bytes packSkinAttributes(const ms::VulkanSkinPayload& mesh,const SkinAttributeLayout& layout){
  ms::Bytes bytes(size_t(mesh.vertices)*layout.stride);
- for(size_t i=0;i<mesh.vertices;i++)for(unsigned b=0;b<layout.stride;b++)
-  if(layout.bytes[b])bytes[i*layout.stride+b]=mesh.attributes[i*20+layout.bytes[b]-1];
+ const bool hasUv3=mesh.uv3.size()==size_t(mesh.vertices)*8;
+ for(size_t i=0;i<mesh.vertices;i++)for(unsigned b=0;b<layout.stride;b++){
+  const auto src=layout.bytes[b];
+  if(!src)continue;
+  if(src<=20)bytes[i*layout.stride+b]=mesh.attributes[i*20+src-1];
+  else if(hasUv3&&src<=28)bytes[i*layout.stride+b]=mesh.uv3[i*8+src-21];
+ }
  return bytes;
 }
 VkBuffer skinAttributes(VkDevice device,const TextureUpload& upload,SharedGpuSkin& gpu,const ms::VulkanSkinPayload& mesh,const SkinAttributeLayout& layout){
@@ -5354,7 +5359,7 @@ SkinDrawLayout skinDrawLayout(const VkGraphicsPipelineCreateInfo& p,const std::a
   }else if(a.binding==1&&b.stride<=layout.attributes.bytes.size()){
    unsigned source=0,width=0;
    if(a.offset==0&&a.format==VK_FORMAT_R8G8B8A8_UNORM)width=4;
-   else if(a.format==VK_FORMAT_R32G32_SFLOAT&&(a.offset==4||a.offset==12)){source=a.offset;width=8;}
+   else if(a.format==VK_FORMAT_R32G32_SFLOAT&&(a.offset==4||a.offset==12||a.offset==20)){source=a.offset;width=8;}
    else if(a.format==VK_FORMAT_R32G32_SFLOAT&&!a.offset&&semantics&&a.location<semantics->size()){
     const auto kind=(*semantics)[a.location];
     if(kind==5||kind==6){source=kind==5?4:12;width=8;}
